@@ -1,0 +1,47 @@
+# --- Virtual environments ---
+.venv/
+venv/
+
+# --- Python bytecode & build artefacts ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Tool caches ---
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- Secrets (commit .env.example instead) ---
+.env
+.env.*
+!.env.example
+
+# --- Private mentoring guide (not for the public repo) ---
+*.docx
+# ...but sample corpus documents ARE wanted (Phase 1 test data)
+!sample_docs/**/*.docx
+
+# --- Uploaded files and model caches (runtime data, not code) ---
+data/
+.cache/
+models/
+
+# --- Generated evaluation reports (keep the folder) ---
+eval/reports/*
+!eval/reports/.gitkeep
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Runtime logs ---
+logs/

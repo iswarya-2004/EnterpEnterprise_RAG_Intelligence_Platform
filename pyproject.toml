@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rag-platform"
+version = "0.1.0"
+description = "Enterprise RAG knowledge assistant: permission-aware retrieval, cited answers, measured quality"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []  # This is an application: pinned deps live in requirements.txt
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# E/W: style, F: pyflakes (real bugs), I: import order, B: bugbear, UP: modern syntax,
+# SIM: simplify, N: naming
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "N"]
+
+[tool.ruff.lint.per-file-ignores]
+"notebooks/*" = ["E402"]  # notebooks often import mid-file
+"migrations/versions/*" = ["N999"]  # Alembic file names start with a date
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
+markers = [
+    "postgres: needs a real PostgreSQL with pgvector (set TEST_DATABASE_URL); skipped otherwise",
+]
+
+[tool.coverage.run]
+source = ["src/rag"]

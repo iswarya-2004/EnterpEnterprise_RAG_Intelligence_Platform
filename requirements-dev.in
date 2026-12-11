@@ -1,0 +1,14 @@
+# Development dependencies (top-level only), constrained to the runtime pins.
+# Edit this file, then regenerate the pinned file:
+#   uv pip compile --strip-extras requirements-dev.in -o requirements-dev.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+-c requirements.txt
+pytest
+pytest-cov
+ruff
+pre-commit
+httpx
+jupyter
+ipykernel
+nbconvert
+matplotlib

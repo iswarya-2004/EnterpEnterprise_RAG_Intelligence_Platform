@@ -1,0 +1,21 @@
+# Runtime dependencies (top-level only).
+# Edit this file, then regenerate the pinned file:
+#   uv pip compile --strip-extras requirements.in -o requirements.txt
+#
+# CPU-only PyTorch (no GPU here): ~200 MB instead of ~2.5 GB for the CUDA build.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# Phase 0: API, config, database
+fastapi
+uvicorn
+pydantic
+pydantic-settings
+sqlalchemy
+alembic
+psycopg[binary]
+pgvector
+
+# Phase 0.3 / 1.4: local embedding and reranker models
+torch
+sentence-transformers
+numpy

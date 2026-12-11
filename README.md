@@ -1,0 +1,77 @@
+# Enterprise RAG Intelligence Platform
+
+A knowledge assistant: employees upload PDF/DOCX files and ask questions. It answers **only**
+from documents they are allowed to see, cites the exact passages, and says when the documents
+do not contain the answer. Retrieval quality and answer faithfulness are measured on a golden
+dataset before and after every change.
+
+> Status: **Phase 0 — Foundations** done. See [docs/problem.md](docs/problem.md) for
+> requirements, user stories and the threat model.
+
+## Stack
+
+FastAPI · PostgreSQL 16 + pgvector (HNSW) + full-text search · sentence-transformers
+(bge-small-en-v1.5, bge-reranker-base) · Ollama or a hosted LLM · RAGAS · Streamlit ·
+Docker Compose · GitHub Actions
+
+## Quick start (development)
+
+Prerequisites: Python 3.11, Docker, [uv](https://docs.astral.sh/uv/).
+
+```bash
+# 1. Python environment (CPU-only PyTorch)
+uv venv .venv --python 3.11
+uv pip install -r requirements-dev.txt
+uv pip install -e .
+
+# 2. Configuration: copy, then replace every "change-me" (same password in all three places)
+cp .env.example .env
+
+# 3. Database (PostgreSQL 16 + pgvector on 127.0.0.1:5434)
+docker compose up -d db
+alembic upgrade head
+
+# 4. API
+uvicorn rag.api.main:app --reload       # http://127.0.0.1:8000/health, /docs
+
+# 5. Tests (integration tests run when TEST_DATABASE_URL is set in the environment)
+pytest
+```
+
+Activate the venv first (`.venv\Scripts\activate` on Windows, `source .venv/bin/activate`
+elsewhere), or prefix commands with `.venv/Scripts/python -m`.
+
+## Layout
+
+```
+src/rag/
+  config.py        settings from env vars
+  api/             FastAPI app and routes
+  auth/            JWT, passwords, permissions            (Phase 5)
+  ingestion/       parsers, cleaning, chunking, embedding (Phase 1)
+  retrieval/       semantic, keyword, hybrid, rerank, context (Phase 3)
+  generation/      LLM client, versioned prompts, citations (Phase 4)
+  conversation/    history, query rewriting               (Phase 4)
+  db/              engine/session, models, repositories
+  observability/   logging, tracing, cost                 (Phase 7)
+eval/              golden datasets, evaluation runner, reports (Phase 2, 6)
+notebooks/         00_llm_fundamentals.ipynb (Phase 0.3)
+migrations/        Alembic, hand-written SQL
+tests/             unit/, integration/, security/, e2e/
+docs/              problem.md, decisions, runbooks
+```
+
+## Roadmap
+
+| Phase | Topic | Status |
+|---|---|---|
+| 0 | Foundations: requirements, threat model, skeleton, LLM fundamentals | ✅ |
+| 1 | Ingestion: parsing, cleaning, chunking, embedding, pipeline | |
+| 2 | Evaluation dataset first: golden set, retrieval metrics | |
+| 3 | Retrieval: semantic, keyword, hybrid RRF, rerank, experiments | |
+| 4 | Generation: LLM client, prompts, streaming, citations, memory | |
+| 5 | Auth and security: JWT, access groups in SQL, leakage + injection tests | |
+| 6 | Answer evaluation: RAGAS, hallucination analysis, CI gate | |
+| 7 | UI, feedback, logging, tracing | |
+| 8 | Containers and CI/CD | |
+| 9 | Production operations | |

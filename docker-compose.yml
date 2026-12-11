@@ -1,0 +1,35 @@
+# Phase 0: just the database. The API, ingestion worker and UI join in Phase 8.
+#
+#   docker compose up -d db             # start PostgreSQL 16 + pgvector
+#   docker compose ps                   # db should become "healthy"
+#   alembic upgrade head                # enable the vector extension, create tables
+#   docker compose down                 # stop (add -v to also DELETE the data volume)
+#
+# Values come from .env (see .env.example). Every port is bound to 127.0.0.1 only.
+
+services:
+  db:
+    # Official Postgres 16 image with the pgvector extension compiled in.
+    # The extension is *available* in the image; the migration runs CREATE EXTENSION.
+    image: pgvector/pgvector:pg16
+    # Docker's default 64 MB of shared memory is too small for parallel workers and for
+    # building an HNSW index (maintenance_work_mem); index builds fail or crawl without this.
+    shm_size: 512mb
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-rag}
+    ports:
+      # Host port 5434: 5432 may be a local Postgres, 5433 is Project 1.
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
