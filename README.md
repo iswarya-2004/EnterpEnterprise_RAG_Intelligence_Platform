@@ -5,8 +5,10 @@ from documents they are allowed to see, cites the exact passages, and says when 
 do not contain the answer. Retrieval quality and answer faithfulness are measured on a golden
 dataset before and after every change.
 
-> Status: **Phase 1 — Ingestion** done. See [docs/problem.md](docs/problem.md) (requirements,
-> threat model) and [docs/ingestion.md](docs/ingestion.md) (parsing, chunking, measurements).
+> Status: **Phase 2 — Evaluation dataset** in progress (golden set awaiting human review).
+> Docs: [problem.md](docs/problem.md) (requirements, threat model) ·
+> [ingestion.md](docs/ingestion.md) (parsing, chunking) · [evaluation.md](docs/evaluation.md)
+> (golden set, retrieval metrics, baseline).
 
 ## Stack
 
@@ -37,10 +39,16 @@ python scripts/make_sample_docx.py
 python -m rag.ingestion.cli ingest-folders sample_docs   # ~6 min on CPU
 python scripts/compare_chunkers.py                        # chunk statistics per strategy
 
-# 5. API
+# 5. Evaluation (docs/evaluation.md). Needs Ollama for drafting: `ollama pull qwen2.5:7b`
+python -m rag.evaluation.generate                        # draft candidates (slow on CPU)
+python -m rag.evaluation.review eval/datasets/candidates_v1.jsonl   # human review
+python -m rag.evaluation.review --build                  # -> eval/datasets/golden_v1.jsonl
+python -m rag.evaluation.run_retrieval --name baseline   # Recall@k, MRR, nDCG, leak check
+
+# 6. API
 uvicorn rag.api.main:app --reload       # http://127.0.0.1:8000/health, /docs
 
-# 6. Tests (integration tests use TEST_DATABASE_URL from .env; the database is created for you)
+# 7. Tests (integration tests use TEST_DATABASE_URL from .env; the database is created for you)
 pytest
 ```
 
@@ -60,7 +68,8 @@ src/rag/
   conversation/    history, query rewriting               (Phase 4)
   db/              engine/session, models, repositories
   observability/   logging, tracing, cost                 (Phase 7)
-eval/              golden datasets, evaluation runner, reports (Phase 2, 6)
+  evaluation/      golden-set format, metrics, generation, review, runner (Phase 2)
+eval/              datasets (*.jsonl, versioned) and reports
 notebooks/         00_llm_fundamentals.ipynb (Phase 0.3)
 migrations/        Alembic, hand-written SQL
 tests/             unit/, integration/, security/, e2e/
@@ -73,7 +82,7 @@ docs/              problem.md, decisions, runbooks
 |---|---|---|
 | 0 | Foundations: requirements, threat model, skeleton, LLM fundamentals | ✅ |
 | 1 | Ingestion: parsing, cleaning, chunking, embedding, pipeline | ✅ |
-| 2 | Evaluation dataset first: golden set, retrieval metrics | |
+| 2 | Evaluation dataset first: golden set, retrieval metrics | 🟡 review pending |
 | 3 | Retrieval: semantic, keyword, hybrid RRF, rerank, experiments | |
 | 4 | Generation: LLM client, prompts, streaming, citations, memory | |
 | 5 | Auth and security: JWT, access groups in SQL, leakage + injection tests | |

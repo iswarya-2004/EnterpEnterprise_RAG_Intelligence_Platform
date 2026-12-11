@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     # A DOCX is a zip: refuse ones that expand to more than this (zip bombs, threat T7).
     max_docx_uncompressed_mb: int = 200
 
+    # --- LLM (Phase 2 uses it to draft golden-set candidates; Phase 4 to answer) ---
+    llm_provider: Literal["ollama"] = "ollama"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    llm_model: str = "qwen2.5:7b"
+    llm_timeout_s: float = 300.0  # CPU inference of a 7B model is slow
+
     @model_validator(mode="after")
     def _check_chunking(self) -> "Settings":
         if self.chunk_overlap_tokens >= self.chunk_max_tokens:
