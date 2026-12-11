@@ -26,7 +26,12 @@ def test_health_ok_when_pgvector_installed():
     session.execute.return_value.scalar_one_or_none.return_value = "0.8.1"
     resp = _client_with(session).get("/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "database": "ok", "pgvector": "0.8.1"}
+    assert resp.json() == {
+        "status": "ok",
+        "database": "ok",
+        "pgvector": "0.8.1",
+        "embed_model_mismatch": [],
+    }
 
 
 def test_health_503_when_extension_missing():

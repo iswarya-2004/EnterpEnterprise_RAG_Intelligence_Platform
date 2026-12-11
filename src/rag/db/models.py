@@ -1,0 +1,60 @@
+"""SQLAlchemy Core table definitions mirroring the migrations (migrations are the source of
+truth; these only describe columns the code reads and writes). Core rather than ORM: the
+retrieval queries are hand-written SQL anyway, and rows are plain mappings."""
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    MetaData,
+    Table,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+metadata = MetaData()
+
+EMBED_DIM = 384  # must match vector(384) in migration 0002
+
+documents = Table(
+    "documents",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()),
+    Column("title", Text, nullable=False),
+    Column("filename", Text, nullable=False),
+    Column("content_type", Text, nullable=False),
+    Column("size_bytes", BigInteger, nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("storage_path", Text, nullable=False),
+    Column("access_group", Text, nullable=False),
+    Column("owner_id", UUID(as_uuid=True)),
+    Column("status", Text, nullable=False, server_default="queued"),
+    Column("error", Text),
+    Column("page_count", Integer),
+    Column("chunk_count", Integer),
+    Column("chunking", Text, nullable=False),
+    Column("embed_model", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), server_default=func.now()),
+)
+
+chunks = Table(
+    "chunks",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("document_id", UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE")),
+    Column("access_group", Text, nullable=False),
+    Column("chunk_index", Integer, nullable=False),
+    Column("chunk_key", Text, nullable=False),
+    Column("page", Integer),
+    Column("page_end", Integer),
+    Column("section", Text),
+    Column("content", Text, nullable=False),
+    Column("token_count", Integer, nullable=False),
+    Column("metadata", JSONB, nullable=False),
+    Column("embedding", Vector(EMBED_DIM), nullable=False),
+)

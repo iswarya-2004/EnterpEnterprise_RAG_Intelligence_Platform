@@ -25,8 +25,10 @@ htmlcov/
 
 # --- Private mentoring guide (not for the public repo) ---
 *.docx
-# ...but sample corpus documents ARE wanted (Phase 1 test data)
-!sample_docs/**/*.docx
+
+# --- Sample corpus: rebuilt by scripts/download_sample_docs.py + make_sample_docx.py ---
+sample_docs/**/*.pdf
+sample_docs/**/*.part
 
 # --- Uploaded files and model caches (runtime data, not code) ---
 data/

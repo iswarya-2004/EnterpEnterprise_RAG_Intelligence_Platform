@@ -5,9 +5,10 @@ change. Settings are added phase by phase: only what the code already uses is de
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +25,30 @@ class Settings(BaseSettings):
     # Fail a query rather than hold a pooled connection forever (spec section 9: pool exhaustion).
     db_statement_timeout_ms: int = 5000
     db_pool_size: int = 5
+
+    # --- Embeddings (Phase 1.4) ---
+    # Changing the model means re-embedding every document; the vector column is sized for it.
+    embed_model: str = "BAAI/bge-small-en-v1.5"
+    embed_dim: int = 384
+    embed_batch_size: int = 32
+
+    # --- Chunking (Phase 1.3). Defaults are placeholders until the Phase 3.5 experiment grid
+    # picks them with evidence. Max is in embedding-model tokens (bge reads 510 + 2 special).
+    chunking_strategy: Literal["fixed", "recursive", "structure", "semantic"] = "structure"
+    chunk_max_tokens: int = Field(400, ge=32, le=510)
+    chunk_overlap_tokens: int = Field(50, ge=0)
+
+    # --- Uploads (Phase 1.5) ---
+    upload_dir: Path = Path("data/uploads")
+    max_upload_mb: int = 50
+    # A DOCX is a zip: refuse ones that expand to more than this (zip bombs, threat T7).
+    max_docx_uncompressed_mb: int = 200
+
+    @model_validator(mode="after")
+    def _check_chunking(self) -> "Settings":
+        if self.chunk_overlap_tokens >= self.chunk_max_tokens:
+            raise ValueError("CHUNK_OVERLAP_TOKENS must be smaller than CHUNK_MAX_TOKENS")
+        return self
 
 
 @lru_cache

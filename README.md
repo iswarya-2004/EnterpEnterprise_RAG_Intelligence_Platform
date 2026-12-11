@@ -5,8 +5,8 @@ from documents they are allowed to see, cites the exact passages, and says when 
 do not contain the answer. Retrieval quality and answer faithfulness are measured on a golden
 dataset before and after every change.
 
-> Status: **Phase 0 — Foundations** done. See [docs/problem.md](docs/problem.md) for
-> requirements, user stories and the threat model.
+> Status: **Phase 1 — Ingestion** done. See [docs/problem.md](docs/problem.md) (requirements,
+> threat model) and [docs/ingestion.md](docs/ingestion.md) (parsing, chunking, measurements).
 
 ## Stack
 
@@ -31,10 +31,16 @@ cp .env.example .env
 docker compose up -d db
 alembic upgrade head
 
-# 4. API
+# 4. Sample corpus (public PDFs + synthetic DOCX) and ingestion
+python scripts/download_sample_docs.py
+python scripts/make_sample_docx.py
+python -m rag.ingestion.cli ingest-folders sample_docs   # ~6 min on CPU
+python scripts/compare_chunkers.py                        # chunk statistics per strategy
+
+# 5. API
 uvicorn rag.api.main:app --reload       # http://127.0.0.1:8000/health, /docs
 
-# 5. Tests (integration tests run when TEST_DATABASE_URL is set in the environment)
+# 6. Tests (integration tests use TEST_DATABASE_URL from .env; the database is created for you)
 pytest
 ```
 
@@ -66,7 +72,7 @@ docs/              problem.md, decisions, runbooks
 | Phase | Topic | Status |
 |---|---|---|
 | 0 | Foundations: requirements, threat model, skeleton, LLM fundamentals | ✅ |
-| 1 | Ingestion: parsing, cleaning, chunking, embedding, pipeline | |
+| 1 | Ingestion: parsing, cleaning, chunking, embedding, pipeline | ✅ |
 | 2 | Evaluation dataset first: golden set, retrieval metrics | |
 | 3 | Retrieval: semantic, keyword, hybrid RRF, rerank, experiments | |
 | 4 | Generation: LLM client, prompts, streaming, citations, memory | |

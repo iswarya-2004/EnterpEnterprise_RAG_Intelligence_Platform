@@ -23,12 +23,16 @@ src = ["src", "tests"]
 # SIM: simplify, N: naming
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "N"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["rag", "tests"]
+
 [tool.ruff.lint.per-file-ignores]
-"notebooks/*" = ["E402"]  # notebooks often import mid-file
+"notebooks/*" = ["E402", "E501", "B905"]  # teaching notebooks: mid-file imports, prose
 "migrations/versions/*" = ["N999"]  # Alembic file names start with a date
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # so tests can import shared helpers as tests.fakes / tests.builders
 addopts = "-ra -q"
 markers = [
     "postgres: needs a real PostgreSQL with pgvector (set TEST_DATABASE_URL); skipped otherwise",

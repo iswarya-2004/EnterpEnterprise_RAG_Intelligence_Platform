@@ -19,3 +19,8 @@ pgvector
 torch
 sentence-transformers
 numpy
+
+# Phase 1: parsing and upload
+pymupdf
+python-docx
+python-multipart

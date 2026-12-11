@@ -1,0 +1,63 @@
+"""Build small PDF and DOCX files for parser tests, with known content."""
+
+from pathlib import Path
+
+import docx
+import pymupdf
+from docx.enum.text import WD_BREAK
+
+BODY = (
+    "Employees accrue annual leave every month. Leave requests go to the line manager, "
+    "who approves them in the HR portal within five working days."
+)
+
+
+def make_pdf(path: Path, pages: int = 4, with_toc: bool = True) -> Path:
+    """Pages with a running header, a numbered footer, one heading and body text each."""
+    doc = pymupdf.open()
+    toc = []
+    for i in range(1, pages + 1):
+        page = doc.new_page()  # A4: 595 x 842 points
+        page.insert_text((72, 40), "ACME Employee Handbook - Internal", fontsize=9)
+        title = f"{i}. Topic number {i}"
+        page.insert_text((72, 140), title, fontsize=18)
+        page.insert_textbox(
+            pymupdf.Rect(72, 170, 520, 400), f"Unique fact {i}. " + BODY, fontsize=11
+        )
+        page.insert_text((270, 815), f"Page {i} of {pages}", fontsize=9)
+        toc.append([1, title, i])
+    if with_toc:
+        doc.set_toc(toc)
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def make_blank_pdf(path: Path, pages: int = 3) -> Path:
+    """Like a scanned document: pages with no extractable text."""
+    doc = pymupdf.open()
+    for _ in range(pages):
+        page = doc.new_page()
+        page.draw_rect(pymupdf.Rect(50, 50, 500, 700), color=(0, 0, 0))
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def make_docx(path: Path) -> Path:
+    d = docx.Document()
+    d.core_properties.title = "Test Leave Policy"
+    d.add_paragraph("Test Leave Policy", style="Title")
+    d.add_heading("1. Eligibility", level=1)
+    d.add_paragraph("Contractors are not eligible for paid parental leave.")
+    d.add_table(rows=2, cols=2)
+    t = d.tables[0]
+    t.cell(0, 0).text, t.cell(0, 1).text = "Situation", "Paid leave"
+    t.cell(1, 0).text, t.cell(1, 1).text = "Birth parent", "16 weeks"
+    d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    d.add_heading("2. Requests", level=1)
+    d.add_heading("2.1 Forms", level=2)
+    d.add_paragraph("Use form HR-17.", style="List Bullet")
+    d.add_paragraph("Submit 30 days ahead.", style="List Bullet")
+    d.save(path)
+    return path
