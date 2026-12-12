@@ -85,6 +85,14 @@ def reciprocal_rank(rel: list[set[int]]) -> float:
 
 
 def ndcg_at_k(rel: list[set[int]], n_evidence: int, k: int) -> float:
-    dcg = sum(1.0 / math.log2(rank + 1) for rank, r in enumerate(rel[:k], start=1) if r)
+    """Binary gains, one per evidence item: a chunk gains only if it finds evidence not found
+    higher up. Otherwise two chunks quoting the same passage (overlapping neighbours) would
+    both count and nDCG could exceed 1."""
+    dcg = 0.0
+    found: set[int] = set()
+    for rank, r in enumerate(rel[:k], start=1):
+        if r - found:
+            dcg += 1.0 / math.log2(rank + 1)
+            found |= r
     ideal = sum(1.0 / math.log2(rank + 1) for rank in range(1, min(n_evidence, k) + 1))
     return dcg / ideal if ideal else 0.0

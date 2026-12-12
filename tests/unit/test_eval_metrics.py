@@ -64,3 +64,10 @@ def test_relevance_maps_chunks_to_evidence():
     evidence = [Evidence(DOC, "sixteen weeks"), Evidence(DOC, "form HR-17")]
     chunks = [Retrieved(DOC, "Use form HR-17 now"), Retrieved(DOC, "Birth: sixteen weeks")]
     assert relevance(chunks, evidence) == [{1}, {0}]
+
+
+def test_ndcg_counts_each_evidence_once_and_never_exceeds_one():
+    # Both chunks quote the only evidence item: the second adds nothing.
+    assert ndcg_at_k([{0}, {0}, set()], 1, 3) == 1.0
+    # Duplicate first, new evidence third: same as [{0}, set(), {1}].
+    assert ndcg_at_k([{0}, {0}, {1}], 2, 3) == ndcg_at_k([{0}, set(), {1}], 2, 3) < 1.0

@@ -18,7 +18,8 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 metadata = MetaData()
 
-EMBED_DIM = 384  # must match vector(384) in migration 0002
+# The vector size is enforced by the database column (vector(384) in migration 0002), not
+# here, so an experiment database can hold a different model's vectors (Phase 3.5).
 
 documents = Table(
     "documents",
@@ -56,5 +57,5 @@ chunks = Table(
     Column("content", Text, nullable=False),
     Column("token_count", Integer, nullable=False),
     Column("metadata", JSONB, nullable=False),
-    Column("embedding", Vector(EMBED_DIM), nullable=False),
+    Column("embedding", Vector(), nullable=False),
 )

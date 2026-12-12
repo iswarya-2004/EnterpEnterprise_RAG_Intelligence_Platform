@@ -141,3 +141,17 @@ def test_invalid_config_rejected(token_counter):
 def test_describe_is_recorded_config(chunkers):
     assert chunkers["fixed"].describe() == f"fixed:max={MAX},overlap=20"
     assert chunkers["structure"].describe() == f"structure:max={MAX}"
+
+
+def test_structure_table_with_one_huge_row_stays_under_max(token_counter):
+    # Regression: NIST 61r3 has a table row longer than a chunk; header + that row was emitted
+    # whole and broke the max_tokens guarantee.
+    huge = "| ID.AM-01 | " + "Inventories of hardware are maintained and reviewed. " * 40 + "|"
+    table = "| Element | Notes |\n|---|---|\n| GV.OC | short |\n" + huge + "\n| RS.MA | short |"
+    doc = ParsedDocument(
+        "t", "pdf", [Block("Profile", 1, "heading", 1), Block(table, 1, "table")], 1
+    )
+    assign_sections(doc.blocks)
+    chunks = get_chunker("structure", token_counter, 128, 0).chunk(doc)
+    assert len(chunks) > 2
+    assert all(c.token_count <= 128 for c in chunks)

@@ -5,7 +5,8 @@ from documents they are allowed to see, cites the exact passages, and says when 
 do not contain the answer. Retrieval quality and answer faithfulness are measured on a golden
 dataset before and after every change.
 
-> Status: **Phase 2 — Evaluation dataset** in progress (golden set awaiting human review).
+> Status: **Phase 3 — Retrieval** done; numbers are provisional until the Phase 2 golden set
+> is human-reviewed.
 > Docs: [problem.md](docs/problem.md) (requirements, threat model) ·
 > [ingestion.md](docs/ingestion.md) (parsing, chunking) · [evaluation.md](docs/evaluation.md)
 > (golden set, retrieval metrics, baseline).
@@ -43,12 +44,17 @@ python scripts/compare_chunkers.py                        # chunk statistics per
 python -m rag.evaluation.generate                        # draft candidates (slow on CPU)
 python -m rag.evaluation.review eval/datasets/candidates_v1.jsonl   # human review
 python -m rag.evaluation.review --build                  # -> eval/datasets/golden_v1.jsonl
-python -m rag.evaluation.run_retrieval --name baseline   # Recall@k, MRR, nDCG, leak check
+python -m rag.evaluation.run_retrieval                   # Recall@k, MRR, nDCG, leak check
 
-# 6. API
+# 6. Retrieval experiments (docs/retrieval.md). Add --include-unreviewed before review is done
+python -m rag.evaluation.run_retrieval --mode semantic --rerank-model none
+python -m rag.evaluation.run_retrieval --mode hybrid    # the configured default, reranked
+python -m rag.evaluation.experiments                     # chunker x model grid in db rag_exp
+
+# 7. API
 uvicorn rag.api.main:app --reload       # http://127.0.0.1:8000/health, /docs
 
-# 7. Tests (integration tests use TEST_DATABASE_URL from .env; the database is created for you)
+# 8. Tests (integration tests use TEST_DATABASE_URL from .env; the database is created for you)
 pytest
 ```
 
@@ -83,7 +89,7 @@ docs/              problem.md, decisions, runbooks
 | 0 | Foundations: requirements, threat model, skeleton, LLM fundamentals | ✅ |
 | 1 | Ingestion: parsing, cleaning, chunking, embedding, pipeline | ✅ |
 | 2 | Evaluation dataset first: golden set, retrieval metrics | 🟡 review pending |
-| 3 | Retrieval: semantic, keyword, hybrid RRF, rerank, experiments | |
+| 3 | Retrieval: semantic, keyword, hybrid RRF, rerank, experiments | ✅ |
 | 4 | Generation: LLM client, prompts, streaming, citations, memory | |
 | 5 | Auth and security: JWT, access groups in SQL, leakage + injection tests | |
 | 6 | Answer evaluation: RAGAS, hallucination analysis, CI gate | |

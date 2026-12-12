@@ -88,6 +88,10 @@ Vector search only, bge-small, structure chunker (400 tokens), 54 items / 44 sco
 | multi_hop | 7 | 0.714 | 0.857 | 0.714 | 0.776 | 0.698 |
 | exact_term | 6 | 0.500 | 0.833 | 0.833 | 0.639 | 0.689 |
 
+nDCG@10 here was computed before a Phase 3 fix (a chunk repeating already-found evidence no
+longer counts again; values could exceed 1) and is slightly inflated. Phase 3 results:
+`docs/retrieval.md`.
+
 - Recall@5 is just under the 0.85 target; MRR above 0.70. Exact-term lookups are weakest
   (Hit@1 0.50; "Which publication does SP 800-61r3 supersede?" misses entirely): the case
   keyword search should fix in Phase 3.2.

@@ -18,7 +18,6 @@ from uuid import UUID
 from sqlalchemy import Engine
 
 from rag.config import Settings, get_settings
-from rag.db.models import EMBED_DIM
 from rag.db.repositories import documents as repo
 from rag.db.session import get_engine
 from rag.ingestion.chunking import get_chunker
@@ -90,10 +89,12 @@ def ingest_document(
         timings["parse_s"] = time.perf_counter() - t
 
         embedder = embedder or get_embedder(settings.embed_model, settings.embed_batch_size)
-        if embedder.dim != EMBED_DIM:
+        with engine.connect() as conn:
+            column_dim = repo.embedding_column_dim(conn)
+        if embedder.dim != column_dim:
             raise IngestionError(
                 f"embedding model {embedder.model_name} has dim {embedder.dim}, "
-                f"the chunks.embedding column has {EMBED_DIM}: a migration is needed first"
+                f"the chunks.embedding column has {column_dim}: a migration is needed first"
             )
         counter = get_token_counter(embedder.model_name)
         chunker = get_chunker(

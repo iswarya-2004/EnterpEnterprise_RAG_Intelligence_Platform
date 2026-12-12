@@ -32,8 +32,8 @@ class Settings(BaseSettings):
     embed_dim: int = 384
     embed_batch_size: int = 32
 
-    # --- Chunking (Phase 1.3). Defaults are placeholders until the Phase 3.5 experiment grid
-    # picks them with evidence. Max is in embedding-model tokens (bge reads 510 + 2 special).
+    # --- Chunking (Phase 1.3). Defaults chosen by the Phase 3.5 grid (docs/retrieval.md).
+    # Max is in embedding-model tokens (bge reads 510 + 2 special).
     chunking_strategy: Literal["fixed", "recursive", "structure", "semantic"] = "structure"
     chunk_max_tokens: int = Field(400, ge=32, le=510)
     chunk_overlap_tokens: int = Field(50, ge=0)
@@ -43,6 +43,22 @@ class Settings(BaseSettings):
     max_upload_mb: int = 50
     # A DOCX is a zip: refuse ones that expand to more than this (zip bombs, threat T7).
     max_docx_uncompressed_mb: int = 200
+
+    # --- Retrieval (Phase 3). Defaults are the Phase 3 experiment winners (docs/retrieval.md).
+    retrieval_mode: Literal["semantic", "keyword", "hybrid"] = "hybrid"
+    retrieval_candidate_k: int = Field(30, ge=1, le=200)  # per retriever, before fusion
+    retrieval_top_k: int = Field(10, ge=1, le=50)  # returned after fusion / rerank
+    retrieval_rrf_k: int = Field(60, ge=1)
+    keyword_operator: Literal["or", "and"] = "or"
+    hnsw_ef_search: int = Field(100, ge=1, le=1000)
+    hnsw_iterative_scan: Literal["off", "relaxed_order", "strict_order"] = "relaxed_order"
+    # Empty string = no reranking. Cost grows with candidates x chunk length (CPU: seconds).
+    rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    rerank_candidates: int = Field(20, ge=1, le=200)
+    rerank_max_length: int = Field(512, ge=64, le=512)
+    # Top rerank score below this = "nothing relevant": the answer step refuses (Phase 4).
+    rerank_min_score: float = Field(0.1, ge=0.0, le=1.0)
+    context_max_tokens: int = Field(2500, ge=256)
 
     # --- LLM (Phase 2 uses it to draft golden-set candidates; Phase 4 to answer) ---
     llm_provider: Literal["ollama"] = "ollama"

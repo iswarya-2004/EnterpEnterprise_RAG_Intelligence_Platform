@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 import numpy as np
-from sqlalchemy import Connection, RowMapping, delete, func, insert, select, update
+from sqlalchemy import Connection, RowMapping, delete, func, insert, select, text, update
 
 from rag.db.models import chunks, documents
 
@@ -97,6 +97,15 @@ def fail_interrupted(conn: Connection, stale_minutes: int = 30) -> int:
         .values(status="failed", error="interrupted by a restart; re-ingest to retry")
     )
     return conn.execute(q).rowcount
+
+
+def embedding_column_dim(conn: Connection) -> int:
+    """Dimension of chunks.embedding as declared in the database (vector(N) -> N)."""
+    q = text(
+        "SELECT atttypmod FROM pg_attribute "
+        "WHERE attrelid = 'chunks'::regclass AND attname = 'embedding'"
+    )
+    return int(conn.execute(q).scalar_one())
 
 
 def embed_models_in_use(conn: Connection) -> list[str]:

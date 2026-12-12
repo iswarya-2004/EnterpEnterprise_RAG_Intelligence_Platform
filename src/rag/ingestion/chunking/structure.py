@@ -43,33 +43,36 @@ class StructureChunker(Chunker):
             header = f"{parts[0]} > ... > {parts[-1]}"
         return header
 
+    def _split_text(self, text: str, page: int | None, budget: int) -> list[_Unit]:
+        spans = recursive_spans(text, 0, len(text), self.counter, budget)
+        pieces = [text[s:e].strip() for s, e in spans]
+        return [_Unit(p, page, self.counter.count(p)) for p in pieces if p]
+
     def _units(self, block: Block, budget: int) -> list[_Unit]:
         n = self.counter.count(block.text)
         if n <= budget:
             return [_Unit(block.text, block.page, n)]
-        if block.kind == "table":
-            lines = block.text.split("\n")
-            head, rows = lines[:2], lines[2:]
-            units, current = [], list(head)
-            for row in rows:
-                candidate = "\n".join([*current, row])
-                if len(current) > 2 and self.counter.count(candidate) > budget:
-                    text = "\n".join(current)
-                    units.append(_Unit(text, block.page, self.counter.count(text)))
-                    current = [*head, row]
-                else:
-                    current.append(row)
-            text = "\n".join(current)
-            if self.counter.count(text) <= budget:
-                units.append(_Unit(text, block.page, self.counter.count(text)))
-                return units
-            block = Block(text=text, page=block.page)  # one giant row: fall through to text split
-            prefix = units
-        else:
-            prefix = []
-        spans = recursive_spans(block.text, 0, len(block.text), self.counter, budget)
-        pieces = [block.text[s:e].strip() for s, e in spans]
-        return prefix + [_Unit(p, block.page, self.counter.count(p)) for p in pieces if p]
+        if block.kind != "table":
+            return self._split_text(block.text, block.page, budget)
+        # Table: groups of rows, each with the header row repeated.
+        lines = block.text.split("\n")
+        head, rows = lines[:2], lines[2:]
+        groups, current = [], list(head)
+        for row in rows:
+            if len(current) > 2 and self.counter.count("\n".join([*current, row])) > budget:
+                groups.append("\n".join(current))
+                current = [*head, row]
+            else:
+                current.append(row)
+        groups.append("\n".join(current))
+        units = []
+        for text in groups:
+            count = self.counter.count(text)
+            if count <= budget:
+                units.append(_Unit(text, block.page, count))
+            else:  # header + one huge row: no row boundary left, split as text
+                units.extend(self._split_text(text, block.page, budget))
+        return units
 
     def chunk(self, doc: ParsedDocument) -> list[Chunk]:
         chunks: list[Chunk] = []
