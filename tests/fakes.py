@@ -1,5 +1,6 @@
 """Test doubles. Deterministic and free: no model download, no randomness between runs."""
 
+import dataclasses
 import hashlib
 import re
 
@@ -63,3 +64,16 @@ class FakeLLM:
             if self.fail_mid_stream:
                 raise LLMError("connection dropped mid-stream")
         yield LLMResponse(str(reply), Usage(10, len(words)), self.model, 0.01, ttft_s=0.001)
+
+
+class KeywordReranker:
+    """Scores 0.9 if the chunk shares a word with the query, else 0.0 (stands in for the
+    cross-encoder so low-confidence refusals can be tested)."""
+
+    def rerank(self, query, hits):
+        q = set(query.lower().replace("?", "").split())
+        out = []
+        for h in hits:
+            s = 0.9 if q & set(h.content.lower().split()) - {"the", "a", "of", "are", "is"} else 0.0
+            out.append(dataclasses.replace(h, score=s, scores=h.scores | {"rerank": s}))
+        return sorted(out, key=lambda h: -h.score)

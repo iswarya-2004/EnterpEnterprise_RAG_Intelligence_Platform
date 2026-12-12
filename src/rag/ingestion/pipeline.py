@@ -1,6 +1,7 @@
 """Ingestion pipeline (Phase 1.5): parse -> clean -> chunk -> embed -> store.
 
-Status lifecycle (FR-1): queued -> parsing -> embedding -> ready | failed.
+Status lifecycle (FR-1): queued -> parsing -> embedding -> ready | failed | quarantined
+(text that looks like a prompt injection: stored, not searchable until an admin releases it).
 Every failure is recorded on the document (status=failed + error); nothing fails silently:
 a scanned PDF that yields no text is a *failed* ingestion, not a "ready" document with 0 chunks.
 
@@ -11,7 +12,7 @@ answering questions, and a search never sees a half-written document.
 import logging
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from uuid import UUID
 
@@ -22,6 +23,7 @@ from rag.db.repositories import documents as repo
 from rag.db.session import get_engine
 from rag.ingestion.chunking import get_chunker
 from rag.ingestion.embed import Embedder, get_embedder
+from rag.ingestion.injection import scan
 from rag.ingestion.models import Chunk
 from rag.ingestion.parsers import parse_file
 from rag.ingestion.tokens import get_token_counter
@@ -81,6 +83,11 @@ def ingest_document(
         doc = repo.get_document(conn, document_id)
         if doc is None:
             raise LookupError(f"document {document_id} not found")
+        if doc["status"] == "quarantined":
+            # "parsing" would make its old chunks searchable again: release or delete it first.
+            log.warning("skipped %s: quarantined", document_id)
+            return IngestResult(document_id, "quarantined", doc["chunk_count"] or 0)
+        released = repo.was_released(doc)
         repo.set_status(conn, document_id, "parsing", error=None)
 
     try:
@@ -133,8 +140,17 @@ def ingest_document(
             n = repo.replace_chunks(
                 conn, document_id, doc["access_group"], chunk_rows(chunks, doc["sha256"]), vectors
             )
+            # Prompt-injection tripwire (T3): searchable only after an admin releases it.
+            # A release covers this exact file (same sha256), so re-ingesting keeps it.
+            findings = [] if released else [f for b in parsed.blocks for f in scan(b.text, b.page)]
+            extra = {} if released else {"flags": [asdict(f) for f in findings[:20]]}
             repo.set_status(
-                conn, document_id, "ready", chunk_count=n, embed_model=embedder.model_name
+                conn,
+                document_id,
+                "quarantined" if findings else "ready",
+                chunk_count=n,
+                embed_model=embedder.model_name,
+                **extra,
             )
         timings["store_s"] = time.perf_counter() - t
     except Exception as exc:  # background job: record every failure on the document
@@ -150,4 +166,5 @@ def ingest_document(
         n,
         {k: round(v, 2) for k, v in timings.items()},
     )
-    return IngestResult(document_id, "ready", n, warnings=parsed.warnings, timings=timings)
+    status = "quarantined" if findings else "ready"
+    return IngestResult(document_id, status, n, warnings=parsed.warnings, timings=timings)

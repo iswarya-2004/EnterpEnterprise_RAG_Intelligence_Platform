@@ -5,11 +5,13 @@ from documents they are allowed to see, cites the exact passages, and says when 
 do not contain the answer. Retrieval quality and answer faithfulness are measured on a golden
 dataset before and after every change.
 
-> Status: **Phase 4 — Generation** done (streamed, cited answers; conversation memory). Numbers
-> are provisional until the Phase 2 golden set is human-reviewed.
+> Status: **Phase 5 — Auth and security** done (JWT login, roles, access groups enforced in
+> SQL, leakage and prompt-injection tests). Numbers are provisional until the Phase 2 golden set
+> is human-reviewed.
 > Docs: [problem.md](docs/problem.md) (requirements, threat model) ·
 > [ingestion.md](docs/ingestion.md) (parsing, chunking) · [evaluation.md](docs/evaluation.md)
-> (golden set, retrieval metrics, baseline).
+> (golden set, retrieval metrics, baseline) · [retrieval.md](docs/retrieval.md) ·
+> [generation.md](docs/generation.md) · [security.md](docs/security.md) (auth, permissions, T1–T10).
 
 ## Stack
 
@@ -54,12 +56,18 @@ python -m rag.evaluation.experiments                     # chunker x model grid 
 # 7. Answers (docs/generation.md). Local: `ollama pull qwen2.5:3b` and `ollama pull qwen2.5:1.5b`
 python -m rag.evaluation.run_answers --include-unreviewed --sample 16
 
-# 8. API
-uvicorn rag.api.main:app --reload       # http://127.0.0.1:8000/health, /docs
-curl -N http://127.0.0.1:8000/chat -H "Content-Type: application/json" \
-  -d '{"question": "Are contractors eligible for paid parental leave?", "access_groups": ["hr"]}'
+# 8. Users (docs/security.md). The first admin comes from the CLI; the password is prompted
+python -m rag.auth.cli create-user --email admin@example.com --role admin --groups hr,finance
 
-# 9. Tests (integration tests use TEST_DATABASE_URL from .env; the database is created for you)
+# 9. API: log in, then send the token with every request
+uvicorn rag.api.main:app --reload       # http://127.0.0.1:8000/health, /docs ("Authorize")
+TOKEN=$(curl -s http://127.0.0.1:8000/auth/login -d username=admin@example.com \
+  --data-urlencode "password=$PASSWORD" | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+curl -N http://127.0.0.1:8000/chat -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Are contractors eligible for paid parental leave?"}'
+
+# 10. Tests (integration tests use TEST_DATABASE_URL from .env; the database is created for you)
 pytest
 ```
 
@@ -96,7 +104,7 @@ docs/              problem.md, decisions, runbooks
 | 2 | Evaluation dataset first: golden set, retrieval metrics | 🟡 review pending |
 | 3 | Retrieval: semantic, keyword, hybrid RRF, rerank, experiments | ✅ |
 | 4 | Generation: LLM client, prompts, streaming, citations, memory | ✅ |
-| 5 | Auth and security: JWT, access groups in SQL, leakage + injection tests | |
+| 5 | Auth and security: JWT, access groups in SQL, leakage + injection tests | ✅ |
 | 6 | Answer evaluation: RAGAS, hallucination analysis, CI gate | |
 | 7 | UI, feedback, logging, tracing | |
 | 8 | Containers and CI/CD | |

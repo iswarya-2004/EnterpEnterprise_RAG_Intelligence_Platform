@@ -1,5 +1,6 @@
 """Semantic (vector) search with pgvector (Phase 3.1).
 
+Quarantined documents (suspected prompt injection, Phase 5.3) are excluded in SQL too.
 The access filter is in the SQL WHERE clause, never applied after retrieval (spec section 7):
 post-filtering returns fewer than k rows when the nearest chunks are forbidden, and leaks
 information through counts.
@@ -25,6 +26,8 @@ SEMANTIC_SQL = text(
         SELECT c.id, c.embedding <=> CAST(:qvec AS vector) AS distance
         FROM chunks c
         WHERE c.access_group = ANY(:groups)
+          AND NOT EXISTS (SELECT 1 FROM documents q
+                          WHERE q.id = c.document_id AND q.status = 'quarantined')
         ORDER BY distance
         LIMIT :k
     )

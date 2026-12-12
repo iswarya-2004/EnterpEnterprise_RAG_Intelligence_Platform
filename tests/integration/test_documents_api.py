@@ -1,5 +1,8 @@
 """/documents end to end through HTTP. TestClient runs background tasks before returning,
-so the ingestion has finished by the time the upload call returns."""
+so the ingestion has finished by the time the upload call returns.
+
+The client is logged in as an editor of hr and engineering; permission cases (other groups,
+other roles) are in tests/security."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,21 +12,28 @@ import rag.ingestion.pipeline as pipeline
 from rag.api.main import app
 from rag.config import Settings, get_settings
 from rag.db.session import get_engine
-from tests.builders import make_docx, make_pdf
+from tests.builders import TEST_JWT_SECRET, add_user, bearer, make_docx, make_pdf
 
 pytestmark = pytest.mark.postgres
 
 
 @pytest.fixture
 def client(pg_engine, pg_url, fake_embedder, tmp_path, monkeypatch):
-    settings = Settings(database_url=pg_url, upload_dir=tmp_path / "uploads", max_upload_mb=1)
+    settings = Settings(
+        database_url=pg_url,
+        upload_dir=tmp_path / "uploads",
+        max_upload_mb=1,
+        jwt_secret=TEST_JWT_SECRET,
+    )
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_engine] = lambda: pg_engine
     # The background job resolves its own dependencies: point them at the test doubles.
     monkeypatch.setattr(pipeline, "get_engine", lambda: pg_engine)
     monkeypatch.setattr(pipeline, "get_settings", lambda: settings)
     monkeypatch.setattr(pipeline, "get_embedder", lambda *a, **k: fake_embedder)
-    yield TestClient(app)
+    with pg_engine.begin() as conn:
+        editor = add_user(conn, "editor@example.com", "editor", ["hr", "engineering"])
+    yield TestClient(app, headers=bearer(editor, settings))
     app.dependency_overrides.clear()
 
 

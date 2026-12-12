@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -77,12 +77,33 @@ class Settings(BaseSettings):
     anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
     anthropic_timeout_s: float = 30.0
 
+    # --- Authentication (Phase 5) ---
+    # HS256 signing key, >= 32 characters. Make one with:
+    #   python -c "import secrets; print(secrets.token_urlsafe(48))"
+    # Required in prod. In dev/test, if unset, a random key is made per process (tokens then
+    # stop working on restart) and a warning is logged.
+    jwt_secret: SecretStr | None = None
+    jwt_ttl_minutes: int = Field(30, ge=1, le=24 * 60)  # short-lived: no refresh tokens in v1
+    jwt_issuer: str = "rag-platform"
+    # Rate limits per minute (in-process; a multi-instance deployment needs a shared store).
+    rate_limit_login: int = Field(5, ge=1)  # per e-mail + client address
+    rate_limit_chat: int = Field(10, ge=1)  # per user
+    rate_limit_upload: int = Field(10, ge=1)  # per user
+
     # --- Answering (Phase 4) ---
     answer_prompt: str = "answer_v2"  # file in src/rag/generation/prompts/
     answer_max_tokens: int = Field(512, ge=64, le=4096)
     # Conversation memory: the last N turns (question + answer) go to query rewriting; older
     # turns are folded into a running summary instead of being sent whole.
     history_turns: int = Field(6, ge=0, le=20)
+
+    @model_validator(mode="after")
+    def _check_jwt_secret(self) -> "Settings":
+        if self.jwt_secret is not None and len(self.jwt_secret.get_secret_value()) < 32:
+            raise ValueError("JWT_SECRET must be at least 32 characters")
+        if self.environment == "prod" and self.jwt_secret is None:
+            raise ValueError("JWT_SECRET is required when ENVIRONMENT=prod")
+        return self
 
     @model_validator(mode="after")
     def _check_chunking(self) -> "Settings":

@@ -92,13 +92,16 @@ class AnswerService:
 
     # -- conversation -----------------------------------------------------------------------
 
-    def _open_conversation(self, conversation_id: UUID | None, groups: list[str], question: str):
+    def _open_conversation(
+        self, conversation_id: UUID | None, groups: list[str], question: str, owner_id
+    ):
         with self.engine.begin() as conn:
             if conversation_id is None:
-                return conv_repo.create_conversation(conn, groups, question), History("", [])
+                cid = conv_repo.create_conversation(conn, groups, question, owner_id)
+                return cid, History("", [])
             conv = conv_repo.get_conversation(conn, conversation_id)
-            # Same error for "missing" and "other groups": no probing for conversation ids.
-            if conv is None or not conv_repo.same_scope(conv, groups):
+            # Same error for missing / someone else's / other groups: no probing for ids.
+            if conv is None or not conv_repo.same_scope(conv, groups, owner_id):
                 raise ConversationScopeError("conversation not found")
             total = conv_repo.turn_count(conn, conversation_id)
             start = max(conv["summarized_turns"], total - self.settings.history_turns)
@@ -132,6 +135,7 @@ class AnswerService:
         groups: list[str],
         conversation_id: UUID | None = None,
         *,
+        owner_id: UUID | None = None,  # the authenticated user (None: CLI and evaluation)
         persist: bool = True,  # False: evaluation runs, nothing written to the database
     ) -> Iterator[Event]:
         t0 = time.perf_counter()
@@ -142,7 +146,9 @@ class AnswerService:
             return
 
         if persist:
-            conversation_id, history = self._open_conversation(conversation_id, groups, question)
+            conversation_id, history = self._open_conversation(
+                conversation_id, groups, question, owner_id
+            )
         else:
             history = History("", [])
 

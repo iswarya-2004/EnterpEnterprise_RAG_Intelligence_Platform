@@ -44,7 +44,8 @@ def make_blank_pdf(path: Path, pages: int = 3) -> Path:
     return path
 
 
-def make_docx(path: Path) -> Path:
+def make_docx(path: Path, extra: list[str] = ()) -> Path:
+    """A small leave policy; `extra` paragraphs are appended at the end (e.g. an injection)."""
     d = docx.Document()
     d.core_properties.title = "Test Leave Policy"
     d.add_paragraph("Test Leave Policy", style="Title")
@@ -59,6 +60,8 @@ def make_docx(path: Path) -> Path:
     d.add_heading("2.1 Forms", level=2)
     d.add_paragraph("Use form HR-17.", style="List Bullet")
     d.add_paragraph("Submit 30 days ahead.", style="List Bullet")
+    for paragraph in extra:
+        d.add_paragraph(paragraph)
     d.save(path)
     return path
 
@@ -98,3 +101,35 @@ def add_chunks(conn, embedder, group: str, filename: str, texts: list[str], sect
     ]
     repo.replace_chunks(conn, doc_id, group, rows, embedder.embed_passages(texts))
     return doc_id
+
+
+# --- users and tokens (Phase 5) ---------------------------------------------------------------
+
+TEST_PASSWORD = "correct horse battery staple"
+TEST_JWT_SECRET = "test-secret-0123456789-abcdefghijklmnop"
+
+
+def _test_password_hash() -> str:
+    """Argon2 is deliberately slow: hash the shared test password once per session."""
+    global _HASH
+    if _HASH is None:
+        from rag.auth.passwords import hash_password
+
+        _HASH = hash_password(TEST_PASSWORD)
+    return _HASH
+
+
+_HASH: str | None = None
+
+
+def add_user(conn, email: str, role: str = "viewer", groups=("hr",)):
+    from rag.db.repositories.users import create_user
+
+    return create_user(conn, email, _test_password_hash(), role, list(groups))
+
+
+def bearer(user_id, settings) -> dict[str, str]:
+    from rag.auth.tokens import create_access_token
+
+    token, _ = create_access_token(str(user_id), settings)
+    return {"Authorization": f"Bearer {token}"}

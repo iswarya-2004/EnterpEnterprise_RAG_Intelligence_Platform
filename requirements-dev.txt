@@ -9,9 +9,13 @@ anyio==4.16.0
     #   httpx
     #   jupyter-server
 argon2-cffi==25.1.0
-    # via jupyter-server
+    # via
+    #   -c requirements.txt
+    #   jupyter-server
 argon2-cffi-bindings==26.2.0
-    # via argon2-cffi
+    # via
+    #   -c requirements.txt
+    #   argon2-cffi
 arrow==1.4.0
     # via isoduration
 asttokens==3.0.2
@@ -28,11 +32,14 @@ beautifulsoup4==4.15.0
     # via nbconvert
 certifi==2022.12.7
     # via
+    #   -c requirements.txt
     #   httpcore
     #   httpx
     #   requests
 cffi==2.1.1
-    # via argon2-cffi-bindings
+    # via
+    #   -c requirements.txt
+    #   argon2-cffi-bindings
 cfgv==3.5.0
     # via pre-commit
 charset-normalizer==2.1.1
@@ -76,9 +83,12 @@ h11==0.16.0
     #   -c requirements.txt
     #   httpcore
 httpcore==1.0.9
-    # via httpx
+    # via
+    #   -c requirements.txt
+    #   httpx
 httpx==0.29.0
     # via
+    #   -c requirements.txt
     #   -r requirements-dev.in
     #   jupyterlab
 identify==2.6.20
@@ -261,7 +271,9 @@ psutil==7.2.2
 pure-eval==0.2.4
     # via stack-data
 pycparser==3.12
-    # via cffi
+    # via
+    #   -c requirements.txt
+    #   cffi
 pygments==2.21.0
     # via
     #   -c requirements.txt

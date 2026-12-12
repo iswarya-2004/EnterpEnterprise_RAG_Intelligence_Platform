@@ -42,7 +42,7 @@ _SQL = """
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
     CROSS JOIN q
-    WHERE c.access_group = ANY(:groups) AND c.tsv @@ q.tsq
+    WHERE c.access_group = ANY(:groups) AND c.tsv @@ q.tsq AND d.status <> 'quarantined'
     ORDER BY score DESC, c.id
     LIMIT :k
 """

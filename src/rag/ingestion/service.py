@@ -25,6 +25,7 @@ def register_document(
     access_group: str,
     settings: Settings,
     title: str | None = None,
+    owner_id: UUID | None = None,
 ) -> Registration:
     existing = repo.find_by_hash(conn, saved.sha256, access_group)
     if existing is not None:
@@ -47,5 +48,6 @@ def register_document(
         status="queued",
         chunking=f"{settings.chunking_strategy}:pending",
         embed_model=settings.embed_model,
+        owner_id=owner_id,
     )
     return Registration(document_id, duplicate=False, needs_ingest=True)

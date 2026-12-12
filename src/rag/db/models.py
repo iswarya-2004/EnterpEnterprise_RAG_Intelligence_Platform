@@ -5,6 +5,7 @@ retrieval queries are hand-written SQL anyway, and rows are plain mappings."""
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Column,
     DateTime,
     ForeignKey,
@@ -39,6 +40,7 @@ documents = Table(
     Column("chunk_count", Integer),
     Column("chunking", Text, nullable=False),
     Column("embed_model", Text, nullable=False),
+    Column("flags", JSONB, nullable=False, server_default="[]"),
     Column("created_at", DateTime(timezone=True), server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), server_default=func.now()),
 )
@@ -60,10 +62,24 @@ chunks = Table(
     Column("embedding", Vector(), nullable=False),
 )
 
+users = Table(
+    "users",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()),
+    Column("email", Text, nullable=False, unique=True),
+    Column("password_hash", Text, nullable=False),
+    Column("role", Text, nullable=False),
+    Column("access_groups", ARRAY(Text), nullable=False, server_default="{}"),
+    Column("is_active", Boolean, nullable=False, server_default="true"),
+    Column("created_at", DateTime(timezone=True), server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), server_default=func.now()),
+)
+
 conversations = Table(
     "conversations",
     metadata,
     Column("id", UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()),
+    Column("owner_id", UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")),
     Column("access_groups", ARRAY(Text), nullable=False),
     Column("title", Text, nullable=False),
     Column("summary", Text, nullable=False, server_default=""),

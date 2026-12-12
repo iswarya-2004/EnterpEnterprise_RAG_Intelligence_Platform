@@ -76,7 +76,10 @@ def save_upload(
 
         sha = digest.hexdigest()
         final = upload_dir / f"{sha}.{content_type}"
-        os.replace(tmp, final)  # same content -> same name: re-uploads overwrite identical bytes
+        # Same content -> same name. If it is already stored, keep it: replacing a file that is
+        # open elsewhere (a reader, an antivirus scan) fails on Windows, and the bytes are equal.
+        if not final.exists():
+            os.replace(tmp, final)
         return SavedFile(final, sha, size, content_type)
     finally:
         tmp.unlink(missing_ok=True)

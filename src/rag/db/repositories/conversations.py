@@ -8,10 +8,12 @@ from sqlalchemy import Connection, func, insert, select, update
 from rag.db.models import conversations, messages
 
 
-def create_conversation(conn: Connection, access_groups: list[str], title: str) -> UUID:
+def create_conversation(
+    conn: Connection, access_groups: list[str], title: str, owner_id: UUID | None = None
+) -> UUID:
     return conn.execute(
         insert(conversations)
-        .values(access_groups=sorted(set(access_groups)), title=title[:200])
+        .values(access_groups=sorted(set(access_groups)), title=title[:200], owner_id=owner_id)
         .returning(conversations.c.id)
     ).scalar_one()
 
@@ -21,8 +23,12 @@ def get_conversation(conn: Connection, conversation_id: UUID):
     return conn.execute(q).mappings().first()
 
 
-def same_scope(conversation, groups: list[str]) -> bool:
-    """A conversation may only be continued or read with exactly the groups it started with."""
+def same_scope(conversation, groups: list[str], owner_id: UUID | None = None) -> bool:
+    """A conversation may only be continued or read by its owner, with exactly the groups it
+    started with (if an admin later removes a group, the old conversation becomes unreadable:
+    its stored answers may quote documents the user can no longer see)."""
+    if conversation["owner_id"] != owner_id:
+        return False
     return sorted(set(conversation["access_groups"])) == sorted(set(groups))
 
 

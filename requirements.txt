@@ -20,10 +20,16 @@ anyio==4.16.0
     #   httpx
     #   httpx2
     #   starlette
+argon2-cffi==25.1.0
+    # via -r requirements.in
+argon2-cffi-bindings==26.2.0
+    # via argon2-cffi
 certifi==2022.12.7
     # via
     #   httpcore
     #   httpx
+cffi==2.1.1
+    # via argon2-cffi-bindings
 click==8.5.1
     # via
     #   huggingface-hub
@@ -135,6 +141,8 @@ psycopg==3.3.10
     # via -r requirements.in
 psycopg-binary==3.3.10
     # via psycopg
+pycparser==3.12
+    # via cffi
 pydantic==2.14.4
     # via
     #   -r requirements.in
@@ -148,6 +156,8 @@ pydantic-settings==2.16.4
     # via -r requirements.in
 pygments==2.21.0
     # via rich
+pyjwt==2.15.1
+    # via -r requirements.in
 pymupdf==2.2
     # via
     #   -r requirements.in

@@ -59,7 +59,7 @@ def pg_engine(pg_url):
 
     engine = create_engine(pg_url)
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE documents, conversations CASCADE"))
+        conn.execute(text("TRUNCATE documents, conversations, users CASCADE"))
     yield engine
     engine.dispose()
 
@@ -76,3 +76,12 @@ def fake_embedder():
     from tests.fakes import FakeEmbedder
 
     return FakeEmbedder()
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """The limiter is process-wide: without this, one test's requests count against the next."""
+    from rag.auth.rate_limit import limiter
+
+    limiter.reset()
+    yield

@@ -1,7 +1,9 @@
-"""/documents: upload, list, status, re-ingest, delete (FR-1, FR-15).
+"""/documents: upload, list, status, file, re-ingest, delete, release (FR-1, FR-15).
 
-No authentication yet: Phase 5 adds JWT, roles and per-group checks to every route here.
-Until then the API is bound to 127.0.0.1 only.
+Access (Phase 5.2): every route needs a bearer token. Viewers read documents of their own
+groups; editors also upload, re-ingest and delete in their own groups; admins also release
+quarantined documents. A document in another group answers 404, exactly like a missing one
+(T2): the API never confirms that it exists.
 """
 
 from datetime import datetime
@@ -25,6 +27,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import Engine
 
+from rag.auth.dependencies import Admin, CurrentUser, Editor, Viewer
+from rag.auth.rate_limit import limiter
 from rag.config import Settings, get_settings
 from rag.db.repositories import documents as repo
 from rag.db.session import get_engine
@@ -55,6 +59,7 @@ class DocumentOut(BaseModel):
     chunk_count: int | None
     chunking: str
     embed_model: str
+    flags: list = []
     created_at: datetime
     updated_at: datetime
 
@@ -63,8 +68,19 @@ class UploadOut(DocumentOut):
     duplicate: bool
 
 
+NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+
+
 def _ingest_in_background(document_id: UUID) -> None:
     ingest_document(document_id)  # failures are recorded on the document, never raised here
+
+
+def _visible_document(conn, document_id: UUID, user: CurrentUser):
+    """The document if it exists AND the caller is in its group; otherwise 404 either way."""
+    doc = repo.get_document(conn, document_id)
+    if doc is None or not user.can_access(doc["access_group"]):
+        raise NOT_FOUND
+    return doc
 
 
 @router.post(
@@ -73,8 +89,10 @@ def _ingest_in_background(document_id: UUID) -> None:
     status_code=status.HTTP_202_ACCEPTED,
     responses={
         200: {"description": "Duplicate: identical file already in this group"},
+        403: {"description": "Not a member of that access group"},
         413: {"description": "File too large"},
         415: {"description": "Not a PDF/DOCX, or content does not match extension"},
+        429: {"description": "Upload rate limit"},
     },
 )
 def upload_document(
@@ -85,9 +103,14 @@ def upload_document(
     access_group: Annotated[str, Form(pattern=GROUP_PATTERN)],
     settings: SettingsDep,
     engine: EngineDep,
+    user: Editor,
     title: Annotated[str | None, Form(max_length=300)] = None,
 ) -> UploadOut:
-    """Upload a PDF or DOCX. Ingestion runs in the background: poll GET /documents/{id}."""
+    """Upload a PDF or DOCX into one of your groups. Ingestion runs in the background: poll
+    GET /documents/{id}."""
+    if not user.can_access(access_group):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "you are not a member of that group")
+    limiter.check(f"upload:{user.id}", settings.rate_limit_upload)
     max_bytes = settings.max_upload_mb << 20
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > max_bytes + MULTIPART_OVERHEAD:
@@ -107,7 +130,7 @@ def upload_document(
 
     with engine.begin() as conn:
         reg = register_document(
-            conn, saved, file.filename or saved.path.name, access_group, settings, title
+            conn, saved, file.filename or saved.path.name, access_group, settings, title, user.id
         )
         doc = repo.get_document(conn, reg.document_id)
     if reg.needs_ingest:
@@ -119,20 +142,23 @@ def upload_document(
 
 @router.get("", response_model=list[DocumentOut])
 def list_documents(
-    engine: EngineDep, access_group: Annotated[str | None, Query(pattern=GROUP_PATTERN)] = None
+    engine: EngineDep,
+    user: Viewer,
+    access_group: Annotated[str | None, Query(pattern=GROUP_PATTERN)] = None,
 ) -> list[DocumentOut]:
+    """Documents in your groups (optionally one of them). Another group: an empty list."""
+    groups = [g for g in user.groups if access_group in (None, g)]
+    if not groups:
+        return []
     with engine.connect() as conn:
-        rows = repo.list_documents(conn, [access_group] if access_group else None)
+        rows = repo.list_documents(conn, groups)
     return [DocumentOut(**r) for r in rows]
 
 
 @router.get("/{document_id}", response_model=DocumentOut)
-def get_document(document_id: UUID, engine: EngineDep) -> DocumentOut:
+def get_document(document_id: UUID, engine: EngineDep, user: Viewer) -> DocumentOut:
     with engine.connect() as conn:
-        doc = repo.get_document(conn, document_id)
-    if doc is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
-    return DocumentOut(**doc)
+        return DocumentOut(**_visible_document(conn, document_id, user))
 
 
 MEDIA_TYPES = {
@@ -142,47 +168,63 @@ MEDIA_TYPES = {
 
 
 @router.get("/{document_id}/file", response_class=FileResponse)
-def get_document_file(document_id: UUID, engine: EngineDep) -> FileResponse:
+def get_document_file(document_id: UUID, engine: EngineDep, user: Viewer) -> FileResponse:
     """The original file, for citation links (/documents/{id}/file#page=4 opens the page in a
-    browser's PDF viewer). Phase 5 restricts it to callers in the document's group."""
+    browser's PDF viewer)."""
     with engine.connect() as conn:
-        doc = repo.get_document(conn, document_id)
-    if doc is None or not Path(doc["storage_path"]).is_file():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+        doc = _visible_document(conn, document_id, user)
+    if not Path(doc["storage_path"]).is_file():
+        raise NOT_FOUND
     return FileResponse(
         doc["storage_path"],
         media_type=MEDIA_TYPES[doc["content_type"]],
         filename=doc["filename"],
-        content_disposition_type="inline",
-        headers={"X-Content-Type-Options": "nosniff"},
+        content_disposition_type="attachment" if doc["content_type"] == "docx" else "inline",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            # A PDF opened inline must not run scripts in our origin (T7).
+            "Content-Security-Policy": "sandbox",
+        },
     )
 
 
 @router.post("/{document_id}/reingest", response_model=DocumentOut, status_code=202)
 def reingest_document(
-    document_id: UUID, background: BackgroundTasks, engine: EngineDep
+    document_id: UUID, background: BackgroundTasks, engine: EngineDep, user: Editor
 ) -> DocumentOut:
     """Re-run ingestion, e.g. after changing the chunking config or the embedding model."""
     with engine.begin() as conn:
-        doc = repo.get_document(conn, document_id)
-        if doc is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+        doc = _visible_document(conn, document_id, user)
         if doc["status"] in ("parsing", "embedding"):
             raise HTTPException(status.HTTP_409_CONFLICT, "ingestion already running")
+        if doc["status"] == "quarantined":
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "document is quarantined: release or delete it first"
+            )
         repo.set_status(conn, document_id, "queued", error=None)
         doc = repo.get_document(conn, document_id)
     background.add_task(_ingest_in_background, document_id)
     return DocumentOut(**doc)
 
 
+@router.post("/{document_id}/release", response_model=DocumentOut)
+def release_document(document_id: UUID, engine: EngineDep, user: Admin) -> DocumentOut:
+    """Make a quarantined document searchable after a human has checked it (T3)."""
+    with engine.begin() as conn:
+        doc = _visible_document(conn, document_id, user)
+        if doc["status"] != "quarantined":
+            raise HTTPException(status.HTTP_409_CONFLICT, "document is not quarantined")
+        repo.release(conn, document_id, user.email)
+        return DocumentOut(**repo.get_document(conn, document_id))
+
+
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_document(document_id: UUID, engine: EngineDep) -> Response:
+def delete_document(document_id: UUID, engine: EngineDep, user: Editor) -> Response:
     """Delete the document, all its chunks and embeddings (FR-15), and the stored file if no
     other group holds the same file."""
     with engine.begin() as conn:
+        _visible_document(conn, document_id, user)
         doc = repo.delete_document(conn, document_id)
-        if doc is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
         still_used = repo.hash_still_referenced(conn, doc["sha256"])
     if not still_used:
         Path(doc["storage_path"]).unlink(missing_ok=True)

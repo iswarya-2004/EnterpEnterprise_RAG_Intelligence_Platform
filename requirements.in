@@ -28,3 +28,7 @@ python-multipart
 # Phase 2/4: LLM clients (Ollama over plain HTTP; hosted provider through its SDK)
 httpx
 anthropic
+
+# Phase 5: authentication
+argon2-cffi
+pyjwt

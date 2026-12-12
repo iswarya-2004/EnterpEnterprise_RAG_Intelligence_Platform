@@ -11,7 +11,7 @@ from sqlalchemy import Connection, RowMapping, delete, func, insert, select, tex
 from rag.db.models import chunks, documents
 
 # Status lifecycle (FR-1). "failed" can go back to "queued" on re-upload or re-ingest.
-STATUSES = ("queued", "parsing", "embedding", "ready", "failed")
+STATUSES = {"queued", "parsing", "embedding", "ready", "failed", "quarantined"}
 IN_PROGRESS = ("queued", "parsing", "embedding")
 
 
@@ -44,6 +44,32 @@ def set_status(conn: Connection, document_id: UUID, status: str, **fields: Any) 
         update(documents)
         .where(documents.c.id == document_id)
         .values(status=status, updated_at=func.now(), **fields)
+    )
+
+
+RELEASED = "released"  # flags entry an admin release appends (rule = "released")
+
+
+def was_released(doc: RowMapping) -> bool:
+    return any(f.get("rule") == RELEASED for f in doc["flags"] or [])
+
+
+def release(conn: Connection, document_id: UUID, by: str) -> None:
+    """Quarantined -> ready, keeping the findings and recording who released it."""
+    conn.execute(
+        update(documents)
+        .where(documents.c.id == document_id)
+        .values(
+            status="ready",
+            updated_at=func.now(),
+            flags=documents.c.flags.op("||")(
+                func.jsonb_build_array(
+                    func.jsonb_build_object(
+                        "rule", RELEASED, "excerpt", f"released by {by}", "page", None
+                    )
+                )
+            ),
+        )
     )
 
 
