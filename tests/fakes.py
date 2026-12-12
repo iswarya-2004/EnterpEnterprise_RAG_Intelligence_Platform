@@ -28,3 +28,38 @@ class FakeEmbedder:
 
     def embed_query(self, text: str) -> np.ndarray:
         return self._vector(text)
+
+
+class FakeLLM:
+    """Scripted LLM: returns `replies` in order (the last one repeats) and records every
+    request. A reply that is an Exception instance is raised instead (before any token), or
+    after the first token if `fail_mid_stream` is set."""
+
+    def __init__(self, *replies, model: str = "fake-llm", fail_mid_stream: bool = False):
+        self.replies = list(replies) or ["ok"]
+        self.model = model
+        self.fail_mid_stream = fail_mid_stream
+        self.calls: list[list[dict]] = []
+
+    def _next(self):
+        reply = self.replies[0] if len(self.replies) == 1 else self.replies.pop(0)
+        return reply
+
+    def generate(self, messages, *, max_tokens=512, temperature=0.0, json_schema=None):
+        from rag.generation.llm_client import collect
+
+        return collect(self.stream(messages, max_tokens=max_tokens))
+
+    def stream(self, messages, *, max_tokens=512, temperature=0.0):
+        from rag.generation.llm_client import LLMDelta, LLMError, LLMResponse, Usage
+
+        self.calls.append(messages)
+        reply = self._next()
+        if isinstance(reply, Exception) and not self.fail_mid_stream:
+            raise reply
+        words = str(reply).split(" ") if not isinstance(reply, Exception) else ["partial"]
+        for i, w in enumerate(words):
+            yield LLMDelta(w if i == 0 else " " + w)
+            if self.fail_mid_stream:
+                raise LLMError("connection dropped mid-stream")
+        yield LLMResponse(str(reply), Usage(10, len(words)), self.model, 0.01, ttft_s=0.001)

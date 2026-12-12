@@ -16,7 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from rag import __version__
-from rag.api.routes import documents
+from rag.api.routes import chat, documents
 from rag.config import get_settings
 from rag.db.repositories import documents as doc_repo
 from rag.db.session import get_engine, get_session
@@ -64,6 +64,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(documents.router)
+app.include_router(chat.router)
 
 
 class Health(BaseModel):

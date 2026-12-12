@@ -61,3 +61,40 @@ def make_docx(path: Path) -> Path:
     d.add_paragraph("Submit 30 days ahead.", style="List Bullet")
     d.save(path)
     return path
+
+
+def add_chunks(conn, embedder, group: str, filename: str, texts: list[str], sections=None):
+    """Insert a ready document with one chunk per text, embedded with `embedder`; returns id."""
+    import hashlib
+
+    from rag.db.repositories import documents as repo
+
+    sha = hashlib.sha256(filename.encode()).hexdigest()
+    doc_id = repo.create_document(
+        conn,
+        title=filename,
+        filename=filename,
+        content_type="pdf" if filename.endswith(".pdf") else "docx",
+        size_bytes=1,
+        sha256=sha,
+        storage_path=filename,
+        access_group=group,
+        status="ready",
+        chunking="test",
+        embed_model=embedder.model_name,
+    )
+    rows = [
+        {
+            "chunk_index": i,
+            "chunk_key": f"{sha[:12]}#p1#c{i}",
+            "page": 1,
+            "page_end": 1,
+            "section": sections[i] if sections else None,
+            "content": t,
+            "token_count": len(t.split()),
+            "metadata": {},
+        }
+        for i, t in enumerate(texts)
+    ]
+    repo.replace_chunks(conn, doc_id, group, rows, embedder.embed_passages(texts))
+    return doc_id

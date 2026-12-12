@@ -57,14 +57,32 @@ class Settings(BaseSettings):
     rerank_candidates: int = Field(20, ge=1, le=200)
     rerank_max_length: int = Field(512, ge=64, le=512)
     # Top rerank score below this = "nothing relevant": the answer step refuses (Phase 4).
-    rerank_min_score: float = Field(0.1, ge=0.0, le=1.0)
-    context_max_tokens: int = Field(2500, ge=256)
+    rerank_min_score: float = Field(0.01, ge=0.0, le=1.0)
+    context_max_tokens: int = Field(1500, ge=256)  # prompt reading dominates TTFT
 
-    # --- LLM (Phase 2 uses it to draft golden-set candidates; Phase 4 to answer) ---
-    llm_provider: Literal["ollama"] = "ollama"
+    # --- LLM (Phase 2 drafts golden-set candidates with it; Phase 4 answers with it) ---
+    llm_provider: Literal["ollama", "anthropic"] = "ollama"
+    llm_retries: int = Field(2, ge=0, le=5)  # 429 / 5xx / network only, exponential backoff
+    # Ollama (local, free). Two models: one answers, a small one rewrites follow-up questions.
     ollama_base_url: str = "http://127.0.0.1:11434"
-    llm_model: str = "qwen2.5:7b"
-    llm_timeout_s: float = 300.0  # CPU inference of a 7B model is slow
+    llm_model: str = "qwen2.5:3b"  # 7b reads prompts ~3x slower on CPU (docs/generation.md)
+    rewrite_model: str = "qwen2.5:1.5b"
+    ollama_num_ctx: int = 4096  # prompt + answer must fit: context budget + ~1k
+    # Read timeout between streamed chunks; the first arrives after the whole prompt is read,
+    # which takes tens of seconds for a 7B model on CPU (spec: 30 s, for a hosted model).
+    llm_timeout_s: float = 300.0
+    # Anthropic (hosted). Credentials: ANTHROPIC_API_KEY or `ant auth login`.
+    anthropic_model: str = "claude-opus-5-5"
+    anthropic_rewrite_model: str = "claude-haiku-5-5"
+    anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
+    anthropic_timeout_s: float = 30.0
+
+    # --- Answering (Phase 4) ---
+    answer_prompt: str = "answer_v2"  # file in src/rag/generation/prompts/
+    answer_max_tokens: int = Field(512, ge=64, le=4096)
+    # Conversation memory: the last N turns (question + answer) go to query rewriting; older
+    # turns are folded into a running summary instead of being sent whole.
+    history_turns: int = Field(6, ge=0, le=20)
 
     @model_validator(mode="after")
     def _check_chunking(self) -> "Settings":

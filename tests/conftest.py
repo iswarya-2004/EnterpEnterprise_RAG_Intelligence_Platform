@@ -59,7 +59,7 @@ def pg_engine(pg_url):
 
     engine = create_engine(pg_url)
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE documents CASCADE"))
+        conn.execute(text("TRUNCATE documents, conversations CASCADE"))
     yield engine
     engine.dispose()
 

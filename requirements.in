@@ -24,3 +24,7 @@ numpy
 pymupdf
 python-docx
 python-multipart
+
+# Phase 2/4: LLM clients (Ollama over plain HTTP; hosted provider through its SDK)
+httpx
+anthropic

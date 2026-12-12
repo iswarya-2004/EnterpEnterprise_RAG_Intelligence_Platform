@@ -21,6 +21,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import Engine
 
@@ -132,6 +133,29 @@ def get_document(document_id: UUID, engine: EngineDep) -> DocumentOut:
     if doc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
     return DocumentOut(**doc)
+
+
+MEDIA_TYPES = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+
+
+@router.get("/{document_id}/file", response_class=FileResponse)
+def get_document_file(document_id: UUID, engine: EngineDep) -> FileResponse:
+    """The original file, for citation links (/documents/{id}/file#page=4 opens the page in a
+    browser's PDF viewer). Phase 5 restricts it to callers in the document's group."""
+    with engine.connect() as conn:
+        doc = repo.get_document(conn, document_id)
+    if doc is None or not Path(doc["storage_path"]).is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+    return FileResponse(
+        doc["storage_path"],
+        media_type=MEDIA_TYPES[doc["content_type"]],
+        filename=doc["filename"],
+        content_disposition_type="inline",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/{document_id}/reingest", response_model=DocumentOut, status_code=202)

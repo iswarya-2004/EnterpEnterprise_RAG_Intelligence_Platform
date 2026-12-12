@@ -1,13 +1,11 @@
 """Semantic, keyword and hybrid search against real Postgres: ranking, filters, hostile input."""
 
-import hashlib
-
 import pytest
 
-from rag.db.repositories import documents as repo
 from rag.retrieval.keyword import keyword_search
 from rag.retrieval.retriever import RetrievalConfig, Retriever
 from rag.retrieval.semantic import semantic_search
+from tests.builders import add_chunks
 
 pytestmark = pytest.mark.postgres
 
@@ -22,42 +20,11 @@ ENG = [
 ]
 
 
-def _add(conn, embedder, group: str, filename: str, texts: list[str]) -> None:
-    sha = hashlib.sha256(filename.encode()).hexdigest()
-    doc_id = repo.create_document(
-        conn,
-        title=filename,
-        filename=filename,
-        content_type="pdf",
-        size_bytes=1,
-        sha256=sha,
-        storage_path=filename,
-        access_group=group,
-        status="ready",
-        chunking="test",
-        embed_model=embedder.model_name,
-    )
-    rows = [
-        {
-            "chunk_index": i,
-            "chunk_key": f"{sha[:12]}#p1#c{i}",
-            "page": 1,
-            "page_end": 1,
-            "section": None,
-            "content": t,
-            "token_count": len(t.split()),
-            "metadata": {},
-        }
-        for i, t in enumerate(texts)
-    ]
-    repo.replace_chunks(conn, doc_id, group, rows, embedder.embed_passages(texts))
-
-
 @pytest.fixture
 def conn(pg_engine, fake_embedder):
     with pg_engine.begin() as c:
-        _add(c, fake_embedder, "hr", "hr.pdf", HR)
-        _add(c, fake_embedder, "engineering", "eng.pdf", ENG)
+        add_chunks(c, fake_embedder, "hr", "hr.pdf", HR)
+        add_chunks(c, fake_embedder, "engineering", "eng.pdf", ENG)
     with pg_engine.connect() as c:
         yield c
 

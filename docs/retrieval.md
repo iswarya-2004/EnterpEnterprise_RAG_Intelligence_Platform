@@ -107,9 +107,9 @@ Share of questions refused if the answer step refuses whenever the top score is 
 
 | t (MiniLM@20 rerank score) | should-refuse refused | answerable wrongly refused |
 |---:|---:|---:|
-| 0.01 | 0.60 | 0.03 |
+| **0.01** (default since Phase 4) | 0.60 | 0.03 |
 | 0.05 | 0.60 | 0.07 |
-| **0.1** (default) | 0.70 | 0.07 |
+| 0.1 (Phase 3 default) | 0.70 | 0.07 |
 | 0.2 | 0.80 | 0.14 |
 | 0.7 | 0.90 | 0.21 |
 
@@ -117,9 +117,11 @@ For comparison, the semantic cosine is a much weaker signal (t=0.7: 0.60 refused
 wrongly). bge-reranker-base separates no better (t=0.1: 0.60 / 0.11).
 
 No threshold reaches the spec's 90% refusals without refusing a fifth of answerable
-questions, so the retrieval threshold is only the first gate: `RERANK_MIN_SCORE=0.1` catches
-clear misses cheaply, and the Phase 4 prompt must refuse when the sources do not contain the
-answer. Should-refuse n=10: treat these rates as a rough shape, not a measurement.
+questions, so the retrieval threshold is only the first gate: it catches clear misses
+cheaply, and the Phase 4 prompt must refuse when the sources do not contain the answer.
+**Phase 4 lowered it from 0.1 to 0.01**: MiniLM scores long multi-part questions very low
+(0.011 for the right chunks of "I'm flying 8 hours to Tokyo on a $6,000 trip..."), and the
+answer model turned out to refuse reliably on its own (docs/generation.md). Should-refuse n=10: treat these rates as a rough shape, not a measurement.
 
 ## 3.5 Chunking x embedding grid
 
@@ -173,7 +175,8 @@ Contractors are not eligible for paid parental leave...
 [2] ...
 ```
 
-- Best-first until the budget (`CONTEXT_MAX_TOKENS=2500`) is used; a chunk that does not fit
+- Best-first until the budget (`CONTEXT_MAX_TOKENS`, 1500 since Phase 4: reading the prompt
+  dominates time to first token on CPU) is used; a chunk that does not fit
   is skipped, not cut, and a later shorter one may still fit.
 - A chunk whose words are >= 80% inside an already selected chunk of the same document is
   dropped (overlapping chunkers produce such neighbours).
